@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+
+    <a-scene cursor="rayOrigin: mouse"
+    raycaster="objects: .clickable"></a-scene>
+
+    <script>
+        let haveCup = false;
+
+        function checkItems(){
+            if((haveCup === false) && isNear(robot, cup,1.65)){
+                cup.setAttribute("visible",false);
+                haveCup = true;
+                cupSound.play();
+            }
+        }
+        setInterval(checkItems,100);
+
+        function makeCoffee(){
+            if(haveCup && isNear(robot,coffeeMachine,1.8)){
+                haveCup = false;
+                makeCoffeeSound.play();
+                coffee.setAttribute("visible",true);
+                coffee.classList.add("clickable");
+
+            }
+        }
+
+        coffeeMachine.addEventListner("click",makeCoffee);
+
+        function takeCoffee(){
+            coffee.setAttribute("visible",false);
+            thankYouSound.play();
+            cup.setAttribute("visible",true);
+        }
+
+        coffee.addEventListner("click",takeCoffee);
+
+        const cupSound = new Audio("cupSound.mp3");
+        const makeCoffeeSound = new Audio("makeCoffee.mp3");
+        const thankYouSound = new Audio("thankYou.mp3");
+
+
+        const bgm = new Audio("bgm.mp3");
+        bgm.loop = true;
+        bgm.volume = 0.1;
+
+        function startGame(){
+            bgm.play();
+            robot.setAttribute("avatar","enabled",true);
+        }
+        
+
+        startButton.addEventListner("click",startGame);
+    </script>
+</body>
+</html>

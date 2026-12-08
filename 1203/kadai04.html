@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Document</title>
+    <link rel="icon" href="data:,">
+    <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/projapayuri/aframe-vr-kit@v0.3.0/vr-kit.js"></script>
+    <style>
+        #hud {
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            z-index: 999;
+        }
+
+        select {
+            font-size: 18px;
+            padding: 4px 8px;
+            width: 200px;
+        }
+
+        #hud p {
+            margin: 6px 0 0;
+            background: rgba(255, 255, 255, 0.75);
+            padding: 2px 8px;
+            border-radius: 4px;
+            display: inline-block;
+        }
+
+        #resultText {
+            font-weight: bold;
+        }
+
+        footer {
+            position: fixed;
+            bottom: 8px;
+            left: 10px;
+            z-index: 999;
+            font-size: 12px;
+            color: #222;
+            background: rgba(255, 255, 255, 0.7);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="hud">
+        <select name="" id="avatarChoice">
+            <option value="robot.glb">ロボット</option>
+            <option value="wolf.glb">狼</option>
+        </select>
+        <br>
+        <p id="countText">0 / 5</p>
+        <br>
+        <p id="resultText"></p>
+    </div>
+
+    <a-scene cursor="rayOrigin: mouse" raycaster="objects: .clickable">
+        <a-sky id="sky" color="lightblue"></a-sky>
+
+        <a-entity id="stage1">
+            <a-entity id="map" gltf-model="nature.glb" position="0 0 0"
+                scale="13 13 13" walkable></a-entity>
+
+            <a-entity gltf-model="cabin.glb"
+                position="-7 0.5 0" scale="1 1 1"></a-entity>
+
+            <a-entity id="house" gltf-model="cabin.glb" position="-6 0 -7" scale="10 10 10" ground="#map" solid>
+            </a-entity>
+
+            <a-box id="box1" color="gold" position="3.8 0.5 5" scale="0.5 0.5 0.5"></a-box>
+            <a-box id="box2" color="gold" position="14.2 0.5 3.3" scale="0.5 0.5 0.5"></a-box>
+            <a-box id="box3" color="gold" position="-10 0.8 -8" scale="0.5 0.5 0.5"></a-box>
+            <a-box id="box4" color="gold" position="-5 0.8 -3" scale="0.5 0.5 0.5"></a-box>
+            <a-box id="box5" color="gold" position="-2 0.8 -6" scale="0.5 0.5 0.5"></a-box>
+
+            
+            <a-entity id="warpCircle" gltf-model="circle.glb" position="0 0.5 1" scale="1 1 1" visible="false"
+                animation="property: rotation; to: 0 360 0; loop: true; dur: 6000; easing: linear">
+            </a-entity>
+        </a-entity>
+
+        
+        <a-entity id="stage2" visible="false">
+            <a-entity id="map2" gltf-model="Camp.glb" position="0 0 0" scale="10 10 10" walkable></a-entity>
+
+            
+            <a-entity id="treasureChest" class="clickable" position="0 0 0.1">
+                <a-entity id="chestModel" gltf-model="Chest.glb" scale="0.5 0.5 0.5"></a-entity>
+            </a-entity>
+        </a-entity>
+
+
+        <a-entity id="avatar" gltf-model="robot.glb" position="0.1 0 1" scale="0.1 0.1 0.1" avatar="
+            view:third;
+            avatarDirection:180;
+            walk: Robot_Walking;
+            idle: Robot_Wave;
+            cameraFollow:false;
+            moveSpeed: 1;
+            ">
+        </a-entity>
+    </a-scene>
+
+    <footer>
+        <a href="https://github.com/Shimizu0221/ar2/blob/b50322e3e7789e998f53005bc8e37ebd3ce72e10/README.md">使用素材</a>
+    </footer>
+
+
+    <!--AIを使って宝箱を開く動作に関する実装とマップを読み込んだ際の硬直を直してもらいました-->
+    <script>
+        const avatar = document.getElementById("avatar");
+        const avatarChoice = document.getElementById("avatarChoice");
+        const stage1 = document.getElementById("stage1");
+        const stage2 = document.getElementById("stage2");
+        const sky = document.getElementById("sky");
+        const warpCircle = document.getElementById("warpCircle");
+
+        function changeAvatar() {
+            if (avatarChoice.value === "wolf.glb") {
+                avatar.setAttribute("gltf-model", avatarChoice.value);
+                avatar.setAttribute("scale", "0.1 0.1 0.1");
+                avatar.setAttribute("avatar-motion", {
+                    walk: "Gallop",
+                    idle: "Idle"
+                });
+            }
+
+            if (avatarChoice.value === "robot.glb") {
+                avatar.setAttribute("gltf-model", avatarChoice.value);
+                avatar.setAttribute("scale", "0.3 0.3 0.3");
+                avatar.setAttribute("avatar-motion", {
+                    walk: "Robot_Walking",
+                    idle: "Robot_Wave"
+                });
+            }
+        }
+        avatarChoice.addEventListener("change", changeAvatar);
+
+        const boxes = [
+            { el: document.getElementById("box1"), active: true },
+            { el: document.getElementById("box2"), active: true },
+            { el: document.getElementById("box3"), active: true },
+            { el: document.getElementById("box4"), active: true },
+            { el: document.getElementById("box5"), active: true }
+        ];
+
+        const countText = document.getElementById("countText");
+        const resultText = document.getElementById("resultText");
+
+        let count = 0;
+        let isWarpReady = false;
+        let isWarped = false;
+
+        const clearSound = new Audio("clear.mp3");
+        const warpSound = new Audio("warpSound.mp3");
+        const getBoxSound = new Audio("getBox.mp3");
+
+        function spawnWarpCircle() {
+            isWarpReady = true;
+            warpCircle.setAttribute("visible", true);
+            resultText.textContent = "橋の上にワープが出現した！";
+
+            clearSound.currentTime = 0;
+            clearSound.play().catch((err) => {
+                console.log("音声の再生に失敗しました:", err);
+            });
+        }
+
+        function warpToSecondMap() {
+            if (isWarped) return;
+            isWarped = true;
+
+            warpSound.currentTime = 0;
+            warpSound.play().catch((err) => {
+                console.log("音声の再生に失敗しました:", err);
+            });
+
+            stage1.setAttribute("visible", false);
+            stage2.setAttribute("visible", true);
+            sky.setAttribute("color", "#f4c27a");
+
+            avatar.setAttribute("position", "0 0 -1");
+            resultText.textContent = "宝箱をEキーで開けよう！";
+        }
+
+        function checkBox() {
+            if (isWarped) return;
+
+            if (!isWarpReady) {
+                for (const box of boxes) {
+                    if (box.active && isNear(avatar, box.el, 1.5)) {
+                        box.active = false;
+                        box.el.setAttribute("visible", false);
+                        count += 1;
+                    }
+                }
+
+                countText.textContent = count + "/5";
+
+                if (count === 5) {
+                    spawnWarpCircle();
+                }
+            } else {
+                if (isNear(avatar, warpCircle, 1.8)) {
+                    warpToSecondMap();
+                }
+            }
+        }
+
+        setInterval(checkBox, 100);
+
+
+        const treasureChest = document.getElementById("treasureChest");
+        const chestModel = document.getElementById("chestModel");
+        let isChestOpen = false;
+        let chestMixer = null;
+        let chestOpenAction = null;
+
+        chestModel.addEventListener("model-loaded", (e) => {
+            const model = e.detail.model;
+            const animations = model.animations || [];
+            if (animations.length > 0) {
+                chestMixer = new THREE.AnimationMixer(model);
+                const clip = animations.find((a) => a.name === "Chest_Open") || animations[0];
+                chestOpenAction = chestMixer.clipAction(clip);
+                chestOpenAction.setLoop(THREE.LoopOnce);
+                chestOpenAction.clampWhenFinished = true;
+            }
+        });
+
+        let prevTime = performance.now();
+        function updateChestAnimation(now) {
+            const delta = (now - prevTime) / 1000;
+            prevTime = now;
+            if (chestMixer) {
+                chestMixer.update(delta);
+            }
+            requestAnimationFrame(updateChestAnimation);
+        }
+        requestAnimationFrame(updateChestAnimation);
+
+        function openTreasureChest() {
+            if (!isWarped || isChestOpen) return;
+            isChestOpen = true;
+
+            if (chestOpenAction) {
+                chestOpenAction.reset();
+                chestOpenAction.play();
+            } else {
+                
+                chestModel.setAttribute("animation", {
+                    property: "position",
+                    from: "0 0 0",
+                    to: "0 0.25 0",
+                    dir: "alternate",
+                    loop: 1,
+                    dur: 250,
+                    easing: "easeOutQuad"
+                });
+            }
+
+            resultText.textContent = "宝箱を開けた！ゲームクリア！";
+            getBoxSound.currentTime = 0;
+            getBoxSound.play().catch((err) => {
+                console.log("音声の再生に失敗しました:", err);
+            });
+        }
+
+        treasureChest.addEventListener("click", () => {
+            if (isNear(avatar, treasureChest, 4.0)) {
+                openTreasureChest();
+            }
+        });
+
+        window.addEventListener("keydown", (e) => {
+            if (e.key.toLowerCase() === "e" && isWarped && isNear(avatar, treasureChest, 3.0)) {
+                openTreasureChest();
+            }
+        });
+    </script>
+</body>
+
+</html>
